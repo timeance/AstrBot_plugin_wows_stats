@@ -39,7 +39,7 @@
    ```text
    https://github.com/timeance/AstrBot_plugin_wows_stats
    ```
-2. 打开“战舰世界战绩查询”的插件配置，填写 `wows_token`。默认留空；请向 Yuyuko 服务方申请，上游提供的申请群为 `967546463`。
+2. 打开“战舰世界战绩查询”的插件配置。`wows_token` 默认使用上游提供的公共 API key，可直接保留；需要使用自己的 key 时，在同一个输入框中替换即可。自定义 key 可向 Yuyuko 服务方申请，上游提供的申请群为 `967546463`。
 3. 保存配置并重载插件。首次启动会准备模板与舰船资源，待日志显示初始化完成后使用。
 4. 在已接入的 QQ 会话发送 `/wws help`，确认收到帮助图。
 
@@ -50,7 +50,7 @@
 ### 从原插件迁移
 
 - 先停用原来的 `astrbot_plugin_wows_yuyuko`，避免两份插件同时处理 `wws` 指令或注册同名工具。
-- 本项目标识为 `astrbot_plugin_wows_stats`；在新插件配置中重新填写原有 token、代理和工具开关，旧配置不会按新标识自动迁移。
+- 本项目标识为 `astrbot_plugin_wows_stats`；如需沿用自定义 token、代理和工具开关，请在新插件配置中填写，旧配置不会按新标识自动迁移。不设置自定义 token 时使用上游公共 key。
 - 缓存目录继续使用 `data/plugin_data/wows-yuyuko/`。游戏账号绑定由数据服务处理，安装后用 `wws bind_list me` 确认绑定状态。
 - 旧的 `use_broswer`、`render_error_fallback` 配置不再使用。
 
@@ -85,7 +85,7 @@ wws ship 大和
 | `wws recents` | 近期记录，单条可能包含多场 |
 | `wws ships bb 10 japan min 6` | 筛选日系十级战列舰，至少 6 场 |
 | `wws clan <服务器> <公会TAG>` | 军团信息 |
-| `wws cw.recent <服务器> <公会TAG>` | 军团战记录 |
+| `wws cw.recent <服务器> <公会TAG> <赛季> [队伍编号]` | 军团战记录，赛季必填 |
 | `wws ship.rank <服务器> <船名>` | 单船排行榜 |
 | `wws cw.rank [服务器] [赛季]` | 军团战排行榜 |
 | `wws roll [国家] [舰种] [等级]` | 随机抽船 |
@@ -96,7 +96,7 @@ wws ship 大和
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
-| `wows_token` | 空 | Yuyuko API token，使用前必填 |
+| `wows_token` | 上游公共 API key | 可直接替换成自定义 key；留空或仅有空格时恢复默认 |
 | `use_custom_t2i` | `false` | 开启后仅本插件使用下方自建出图地址 |
 | `t2i_endpoint` | `http://127.0.0.1:8999/text2img` | 自建出图服务基础地址 |
 | `image_type` | `jpeg` | 输出格式，可选 `jpeg`、`png`、`webp` |
@@ -110,6 +110,10 @@ wws ship 大和
 | `llm_tool_enable_*` | `true` | 各工具独立开关 |
 | `local_test` | `false` | 开发调试模式，正常使用保持关闭 |
 | `save_template_html` | `false` | 保存含战绩数据的调试 HTML，排错时临时开启 |
+
+### 自定义 API key
+
+在 AstrBot 插件配置页找到“Yuyuko API token（支持自定义）”，直接编辑 `wows_token` 输入框，保存并重载插件。默认值已经填入上游公共 key；自定义值优先使用。清空输入框可恢复上游默认 key，兼容此前保存过空值的配置。启动日志不输出 API key 或 Authorization。
 
 ### 自建出图服务
 

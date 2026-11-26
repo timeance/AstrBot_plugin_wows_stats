@@ -112,7 +112,7 @@ def set_hikari_config(  # noqa: PLR0913
             initial_cache_file(Path(game_path))
     except Exception as e:
         logger.error(f'初始化数据目录失败: {e}')
-    logger.info(f'当前hikari-core配置\n{hikari_config}')
+    logger.info('hikari-core配置已加载')
     global _initial_scheduler
     if _initial_scheduler and local_test is not True:
         logger.info('初始化任务....')

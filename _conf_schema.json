@@ -1,9 +1,9 @@
 {
   "wows_token": {
-    "description": "Yuyuko API token",
+    "description": "Yuyuko API token（支持自定义）",
     "type": "string",
-    "hint": "请填写自行向 Yuyuko 服务方申请的 token；上游提供的申请群为 967546463。不要在公开 Issue 中粘贴 token。",
-    "default": ""
+    "hint": "默认使用上游提供的公共 API key，可直接替换为自己的 key；留空恢复默认。自定义 key 可向 Yuyuko 服务方申请，申请群：967546463。",
+    "default": "2622749113:TAN9iMARSDJbzLVOUK1a9cTSiKtb32GIbpr"
   },
   "wows_proxy_status": {
     "description": "是否启用代理",

@@ -1,6 +1,7 @@
 """Offline regression checks against an installed, real AstrBot package."""
 
 import importlib
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -17,6 +18,46 @@ from astrbot.core.star.filter.command import CommandFilter, GreedyStr
 from astrbot.core.star.star_handler import star_handlers_registry
 from hikari_core.core import http_client, utils
 from hikari_core.features import system
+
+
+class ApiKeyConfiguration(unittest.TestCase):
+    def test_default_custom_and_empty_api_keys(self):
+        mapping = importlib.import_module(f"{ROOT.name}.yuyuko_bot.config")
+        schema = json.loads((ROOT / "_conf_schema.json").read_text(encoding="utf-8"))
+        self.assertEqual(schema["wows_token"]["default"], mapping.DEFAULT_WOWS_TOKEN)
+        with patch.object(mapping.StarTools, "get_data_dir", return_value=Path("unused-cache")):
+            self.assertEqual(mapping.build_hikari_config({})["token"], mapping.DEFAULT_WOWS_TOKEN)
+            for value in (None, "", "   "):
+                with self.subTest(value=value):
+                    self.assertEqual(
+                        mapping.build_hikari_config({"wows_token": value})["token"],
+                        mapping.DEFAULT_WOWS_TOKEN,
+                    )
+            self.assertEqual(
+                mapping.build_hikari_config({"wows_token": "  test-custom-api-key  "})["token"],
+                "test-custom-api-key",
+            )
+
+    def test_startup_logs_do_not_expose_credentials(self):
+        from hikari_core.core import config as core_config
+
+        with (
+            patch.object(core_config, "hikari_config", core_config.Config_Model()),
+            patch.object(core_config.logger, "info") as info,
+            patch("hikari_core.core.cache_utils.initial_cache_file"),
+            patch("hikari_core.core.admin.load_admin_cache"),
+            patch("hikari_core.core.admin.generate_check_admin", return_value=None),
+        ):
+            core_config.set_hikari_config(
+                token="test-private-api-key", Authorization="test-private-authorization",
+                local_test=True, game_path="unused-cache",
+            )
+            self.assertEqual(core_config.hikari_config.token, "test-private-api-key")
+            self.assertEqual(core_config.hikari_config.Authorization, "test-private-authorization")
+            logs = str(info.call_args_list)
+            self.assertNotIn("test-private-api-key", logs)
+            self.assertNotIn("test-private-authorization", logs)
+            self.assertTrue(info.called)
 
 
 class AstrBotCompatibility(unittest.TestCase):

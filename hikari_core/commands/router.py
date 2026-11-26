@@ -129,7 +129,7 @@ _USAGE: Dict[Func, Dict[str, str]] = {
     get_ShipRecent: {'zh': '<船名> [天数或日期]', 'en': '<ship name> [days or date]'},
     get_ShipRank: {'zh': '<服务器> <船名>', 'en': '<server> <ship name>'},
     get_CwRank: {'zh': '[服务器] [赛季]', 'en': '[server] [season]'},
-    get_cw_recent: {'zh': '<服务器> <公会TAG> [赛季] [队数]', 'en': '<server> <clan tag> [season] [team]'},
+    get_cw_recent: {'zh': '<服务器> <公会TAG> <赛季> [队伍编号]', 'en': '<server> <clan tag> <season> [team]'},
     get_ClanRank: {'zh': '<服务器> <公会TAG>', 'en': '<server> <clan tag>'},
     get_ClanInfo: {'zh': '<服务器> <公会TAG>', 'en': '<server> <clan tag>'},
     set_BindInfo: {'zh': '<服务器> <游戏昵称>', 'en': '<server> <nickname>'},

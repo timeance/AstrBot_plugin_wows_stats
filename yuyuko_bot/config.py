@@ -14,6 +14,7 @@ from astrbot.api.star import StarTools
 
 # 插件数据目录名（AstrBot 会创建 data/plugin_data/<这个名字>）
 DATA_DIR_NAME = "wows-yuyuko"
+DEFAULT_WOWS_TOKEN = "2622749113:TAN9iMARSDJbzLVOUK1a9cTSiKtb32GIbpr"
 
 
 def build_hikari_config(config: AstrBotConfig) -> dict:
@@ -23,7 +24,7 @@ def build_hikari_config(config: AstrBotConfig) -> dict:
         # 关掉开关时同时把地址置空，避免残留一个连不上的代理
         "proxy": proxy or None,
         "http2": config.get("http2_status"),
-        "token": config.get("wows_token"),
+        "token": (config.get("wows_token") or "").strip() or DEFAULT_WOWS_TOKEN,
         "image_type": config.get("image_type"),
         "local_test": config.get("local_test"),
         "save_template_html": config.get("save_template_html"),
