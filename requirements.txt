@@ -1,0 +1,7 @@
+# hikari-core 已在仓库内以源码形式内置（见 hikari_core/），不再从 PyPI 安装。
+# 更新本插件即可更新内置源码，无需单独安装 hikari-core。
+httpx[http2]>=0.28.0
+APScheduler>=3.10.1,<4
+pydantic>=2.0.3
+loguru>=0.7.0
+pillow>=12.2.0

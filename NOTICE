@@ -1,0 +1,20 @@
+AstrBot WoWS Stats
+
+This repository is maintained by timeance and derives from:
+  JustOneSummer/AstrByWowsYuyukoBot (author: 西行寺雨季)
+  https://github.com/JustOneSummer/AstrByWowsYuyukoBot
+  Source revision: 410ee2c21f4204e6eeba2b8a45897bcce9a2958c
+
+The imported source includes Hikari-core-v2 and its v6 report templates.
+This distribution modifies dependency compatibility, AstrBot rendering integration,
+report readability, configuration, documentation and automated checks.
+
+The upstream snapshot did not include a root LICENSE file. The Apache-2.0
+LICENSE already present in this repository does not replace notices or grant
+additional rights to third-party components, images, trademarks or API services.
+Nunjucks retains its separate license in:
+  hikari_core/Template/nunjucks.LICENSE.txt
+
+Design and integration references (not imported plugin implementations):
+  https://github.com/timeance/astrbot_plugin_BA_stats
+  https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis

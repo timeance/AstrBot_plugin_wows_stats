@@ -1,0 +1,95 @@
+/* Readability adjustments shared only by player battle reports. */
+body { background: #f5f7fa; color: #25323b; }
+body .main-content { isolation: isolate; }
+body .main-content::before { content: none; background: none; }
+body .one-background-color, body .information-body {
+    background: #fff;
+    border: 1px solid #dce2e8;
+    border-radius: 8px;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+body .two-background-color { background: #fff; }
+body .page-header {
+    height: auto;
+    min-height: 180px;
+    margin-top: 24px;
+    border-radius: 8px;
+    box-shadow: none;
+    background: #fff;
+    border-bottom: 1px solid #dce2e8;
+}
+body .masking-header {
+    flex: 1;
+    max-width: 960px;
+    height: auto;
+    margin: 12px;
+    padding: 16px;
+    gap: 20px;
+    align-items: center;
+    border: 0;
+    border-radius: 8px;
+    background: #fff;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+body .page-header.dark-banner .masking-header { background: #fff; }
+body .page-header.dark-banner .user-sign-time,
+body .page-header.dark-banner .user-server,
+body .page-header.dark-banner .user-account,
+body .page-header.dark-banner .user-signature { color: #25323b; }
+body .user-info > span { color: #25323b !important; background: none; }
+body .masking-header.no-avatar { padding: 16px; }
+body .avatar-header {
+    width: 128px;
+    height: 128px;
+    margin: 0;
+    border-radius: 8px;
+    box-shadow: none;
+    filter: none;
+}
+body .clan-user-server { margin: 0; padding: 0; gap: 6px; justify-content: center; }
+body .user-info { padding: 0; font-size: 32px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; }
+body .user-sign-time, body .user-server, body .user-account {
+    font-family: inherit;
+    font-size: 20px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+body .user-signature {
+    padding: 0;
+    background: none;
+    font-size: 20px;
+    line-height: 1.35;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+body .pr { height: 64px; border-radius: 8px; }
+body .pr-number { font-size: 32px; text-shadow: none; }
+body .svg-waves { opacity: 0.35; }
+body .recnet-time { color: #46545f; }
+body .item-top { height: 148px; }
+body .bottom-mini-item, body .bottom-mini-item-left, body .bottom-mini-item-right { height: 98px; }
+body .stat-value, body .mini-value, body .frag-value, body .information-col-item {
+    font-variant-numeric: tabular-nums;
+}
+body .random-header {
+    justify-content: flex-start;
+    height: 54px;
+    padding-left: 22px;
+    letter-spacing: 0;
+    font-size: 28px;
+    color: #25323b;
+    border: 0;
+    border-bottom: 1px solid #ccd6de;
+    border-radius: 0;
+    background: none;
+}
+body .random-header::before { left: 0; width: 4px; height: 24px; background: #328878; }
+body .information-body { border-radius: 0; }
+body .information-col:first-child, body .information-col.header-col { background: #e8edf2; color: #35434d; }
+body .information-col:not(:first-child):nth-child(even) { background: #f7f9fb; }
+body .information-col + .information-col { border-color: #e0e6eb; }
+body .frag-item { height: 112px; }
+body .footer { color: #576670; }

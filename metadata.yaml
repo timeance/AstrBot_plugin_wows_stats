@@ -1,0 +1,20 @@
+name: astrbot_plugin_wows_stats
+display_name: 战舰世界战绩查询
+short_desc: 查询战舰世界账号、单船与近期战绩，支持 AI 点评和自建出图服务。
+desc: >-
+  基于 Yuyuko API 的战舰世界战绩查询插件，支持账号绑定、账号总览、单船与近期战绩、
+  舰船筛选及军团查询，提供 12 个 LLM 工具。战绩图采用无背景图片的高对比度布局，
+  默认使用 AstrBot html_render，可在插件配置中切换自建 t2i_endpoint。
+  使用前需填写 Yuyuko API token；数据可用性以服务端返回为准。
+version: v1.2.1
+author: timeance
+repo: https://github.com/timeance/AstrBot_plugin_wows_stats
+social_link: https://github.com/timeance/AstrBot_plugin_wows_stats/issues
+astrbot_version: ">=4.29.4,<5"
+support_platforms:
+  - aiocqhttp
+  - qq_official
+tags:
+  - 游戏
+  - 战舰世界
+  - 战绩查询

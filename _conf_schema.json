@@ -1,0 +1,152 @@
+{
+  "wows_token": {
+    "description": "Yuyuko API token",
+    "type": "string",
+    "hint": "请填写自行向 Yuyuko 服务方申请的 token；上游提供的申请群为 967546463。不要在公开 Issue 中粘贴 token。",
+    "default": ""
+  },
+  "wows_proxy_status": {
+    "description": "是否启用代理",
+    "type": "bool",
+    "hint": "默认 False",
+    "default": false
+  },
+  "wows_proxy": {
+    "description": "代理地址",
+    "type": "string",
+    "hint": "请输入代理地址",
+    "default": "http://127.0.0.1:7890"
+  },
+  "http2_status": {
+    "description": "是否开启http2",
+    "type": "bool",
+    "hint": "默认 True",
+    "default": true
+  },
+  "local_test": {
+    "description": "是否开启调试模式（同时会额外落盘渲染用的 HTML）",
+    "type": "bool",
+    "hint": "默认 False",
+    "default": false
+  },
+  "image_type": {
+    "description": "截图输出格式 jpeg/png/webp，png/webp 体积更小但稍慢",
+    "type": "string",
+    "hint": "请选择 jpeg/png/webp",
+    "default": "jpeg"
+  },
+  "user_image_cache_ttl_minutes": {
+    "description": "用户头像/横幅等本地图片缓存的存活时间（分钟），默认 10080 = 7 天；填 <=0 表示永不过期",
+    "type": "int",
+    "hint": "默认 10080（7 天）",
+    "default": 10080
+  },
+  "save_template_html": {
+    "description": "渲染图片时额外保存一份 HTML 到缓存目录 template_html/，便于排查模板问题",
+    "type": "bool",
+    "hint": "默认 False",
+    "default": false
+  },
+  "use_custom_t2i": {
+    "description": "使用自建出图服务",
+    "type": "bool",
+    "hint": "关闭时沿用 AstrBot 当前会话的 html_render 服务。开启后使用下方地址，仅影响本插件。",
+    "default": false
+  },
+  "t2i_endpoint": {
+    "description": "自建出图服务地址",
+    "type": "string",
+    "hint": "本机服务可直接使用默认值；Docker 请填容器能访问的主机或服务名。需兼容 AstrBot text2img API，无需填写 /generate。",
+    "default": "http://127.0.0.1:8999/text2img"
+  },
+  "llm_tool_enable": {
+    "description": "【LLM 工具】总开关。开启后用户可以用自然语言查询战绩（如「我最近打得怎么样」），而不用输入 /wws 指令",
+    "type": "bool",
+    "hint": "默认 True",
+    "default": true
+  },
+  "llm_tool_evaluate": {
+    "description": "【LLM 工具】查询结果是否让 AI 顺带点评玩家表现（关闭则只汇报数据，不点评）",
+    "type": "bool",
+    "hint": "默认 True",
+    "default": true
+  },
+  "llm_tool_rate_limit": {
+    "description": "【LLM 工具】每个会话每分钟最多查询次数，<=0 表示不限流（防止 AI 反复调用刷屏）",
+    "type": "int",
+    "hint": "默认 10",
+    "default": 10
+  },
+  "llm_tool_enable_account": {
+    "description": "【LLM 工具】允许查询战绩总表（我的水表怎么样）",
+    "type": "bool",
+    "hint": "默认 True",
+    "default": true
+  },
+  "llm_tool_enable_ship": {
+    "description": "【LLM 工具】允许查询指定单船战绩（我的俾斯麦打得怎么样）",
+    "type": "bool",
+    "hint": "默认 True",
+    "default": true
+  },
+  "llm_tool_enable_recent": {
+    "description": "【LLM 工具】允许查询近期战绩汇总（我最近打得怎么样）",
+    "type": "bool",
+    "hint": "默认 True",
+    "default": true
+  },
+  "llm_tool_enable_recent_random": {
+    "description": "【LLM 工具】允许查询近期随机战战绩",
+    "type": "bool",
+    "hint": "默认 True",
+    "default": true
+  },
+  "llm_tool_enable_recent_rank": {
+    "description": "【LLM 工具】允许查询近期排位战战绩",
+    "type": "bool",
+    "hint": "默认 True",
+    "default": true
+  },
+  "llm_tool_enable_ship_recent": {
+    "description": "【LLM 工具】允许查询单船近期战绩（我最近开俾斯麦打得怎么样）",
+    "type": "bool",
+    "hint": "默认 True",
+    "default": true
+  },
+  "llm_tool_enable_recent_battles": {
+    "description": "【LLM 工具】允许查询近期战斗记录（单条记录可能包含多场战斗）",
+    "type": "bool",
+    "hint": "默认 True",
+    "default": true
+  },
+  "llm_tool_enable_ships": {
+    "description": "【LLM 工具】允许按等级/国家/舰种筛选查询（我 10 级战列舰打得怎么样）",
+    "type": "bool",
+    "hint": "默认 True",
+    "default": true
+  },
+  "llm_tool_enable_roll_ship": {
+    "description": "【LLM 工具】允许随机抽船（娱乐功能）",
+    "type": "bool",
+    "hint": "默认 True",
+    "default": true
+  },
+  "llm_tool_enable_bind": {
+    "description": "【LLM 工具】允许 AI 引导用户绑定游戏账号",
+    "type": "bool",
+    "hint": "默认 True",
+    "default": true
+  },
+  "llm_tool_enable_bind_list": {
+    "description": "【LLM 工具】允许查询已绑定的账号列表",
+    "type": "bool",
+    "hint": "默认 True",
+    "default": true
+  },
+  "llm_tool_enable_bind_change": {
+    "description": "【LLM 工具】允许在已绑定账号之间切换",
+    "type": "bool",
+    "hint": "默认 True",
+    "default": true
+  }
+}

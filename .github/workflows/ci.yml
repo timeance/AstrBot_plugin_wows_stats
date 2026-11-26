@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    name: AstrBot ${{ matrix.astrbot }} / Python 3.12
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        astrbot: ["4.29.4", "4.30.0b1"]
+    env:
+      ASTRBOT_VERSION: ${{ matrix.astrbot }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: astrbot_plugin_wows_stats
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The tests import the repository by its directory name.
+          path: astrbot_plugin_wows_stats
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install and check dependencies
+        run: |
+          python -m pip install "AstrBot==$ASTRBOT_VERSION" -r requirements.txt PyYAML
+          python -m pip check
+      - name: Validate AstrBot plugin metadata
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          import yaml
+          from packaging.specifiers import SpecifierSet
+          from packaging.version import Version
+
+          metadata = yaml.safe_load(Path("metadata.yaml").read_text(encoding="utf-8"))
+          if not isinstance(metadata, dict):
+              raise SystemExit("metadata.yaml must contain a mapping")
+
+          for field in ("name", "desc", "version", "author", "repo", "astrbot_version"):
+              value = metadata.get(field)
+              if not isinstance(value, str) or not value.strip():
+                  raise SystemExit(f"metadata.yaml: {field} must be a non-empty string")
+
+          expected = {
+              "name": "astrbot_plugin_wows_stats",
+              "author": "timeance",
+              "repo": "https://github.com/timeance/AstrBot_plugin_wows_stats",
+          }
+          for field, value in expected.items():
+              if metadata[field] != value:
+                  raise SystemExit(f"metadata.yaml: {field} must be {value}")
+
+          Version(metadata["version"])
+          astrbot_version = os.environ["ASTRBOT_VERSION"]
+          specifier = SpecifierSet(metadata["astrbot_version"])
+          if not specifier.contains(astrbot_version, prereleases=True):
+              raise SystemExit(f"metadata.yaml: astrbot_version excludes {astrbot_version}")
+
+          if "support_platforms" in metadata:
+              platforms = metadata["support_platforms"]
+              if not isinstance(platforms, list) or not all(
+                  isinstance(platform, str) and platform.strip() for platform in platforms
+              ):
+                  raise SystemExit("metadata.yaml: support_platforms must be a list of strings")
+          PY
+      - name: Run compatibility and rendering tests
+        run: |
+          python -m unittest discover -s tests -p test_compatibility.py -v
+          python -m unittest discover -s tests -p test_rendering.py -v
+      - name: Run coverage regression checks
+        run: python tests/test_coverage.py
