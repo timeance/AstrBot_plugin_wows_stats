@@ -1,17 +1,33 @@
 import httpx
-from httpx import AsyncClient, Request, Response
+from httpx import AsyncClient
 from loguru import logger
 
 from .config import hikari_config
+from .diagnostics import diagnostic_stage
 from .. import __version__
 
 
-async def before_request(request: Request):
-    logger.info(f'{request.method} {request.url}')
+class _DiagnosticClient(AsyncClient):
+    stage: str
+
+    async def send(self, request, **kwargs):
+        # 覆盖 send 才能同时捕获连接失败、正文读取失败和取消，response hook 只收到响应头。
+        with diagnostic_stage(self.stage, method=request.method) as summary:
+            response = await super().send(request, **kwargs)
+            summary['http_status'] = response.status_code
+            if response.is_error:
+                summary['status'] = 'error'
+            if not kwargs.get('stream', False):
+                summary['bytes'] = len(response.content)
+            return response
 
 
-async def after_response(response: Response):
-    logger.info(f'本次响应的状态码:{response.status_code} {response.http_version} {response.request}')
+class YuyukoClient(_DiagnosticClient):
+    stage = 'yuyuko_http'
+
+
+class _WargamingClient(_DiagnosticClient):
+    stage = 'wg_http'
 
 
 _client_yuyuko: AsyncClient = None
@@ -24,20 +40,12 @@ async def create_client_yuyuko() -> AsyncClient:
     # 不再请求 Base64UserInfoImg：服务端内联 base64 后排行榜响应体实测 70,307,159 字节
     # （拖慢 httpx 读包、渲染外壳胀到 70MB），改由 Python 侧把远程图片落到
     # <缓存>/user-cache/ 再替换（见 core/user_image_cache.py）。
-    _client_yuyuko = httpx.AsyncClient(
+    _client_yuyuko = YuyukoClient(
         headers={
             'Authorization': hikari_config.token,
             'accept': 'application/json',
             'Content-Type': 'application/json',
             'Yuyuko-Client-Type': f'{hikari_config.yuyuko_type};{__version__}',
-        },
-        event_hooks={
-            'request': [
-                before_request,
-            ],
-            'response': [
-                after_response,
-            ],
         },
         http2=hikari_config.http2,
     )
@@ -50,7 +58,7 @@ async def create_client_wg() -> AsyncClient:
     mounts = None
     if hikari_config.proxy:
         mounts = {'https://': httpx.AsyncHTTPTransport(proxy=hikari_config.proxy)}
-    _client_wg = httpx.AsyncClient(mounts=mounts)
+    _client_wg = _WargamingClient(mounts=mounts)
     logger.info('创建client_wg')
     return _client_wg
 

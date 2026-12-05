@@ -1,5 +1,4 @@
 import os
-import traceback
 from typing import List
 
 from loguru import logger
@@ -10,6 +9,7 @@ __version__ = '2.0.1'
 from .core.cache_utils import get_cache_file
 from .core.config import hikari_config, set_hikari_config  # noqa:F401 set_hikari_config为外部程序引用
 from .core.constants import template_path
+from .core.diagnostics import diagnostic_stage
 from .core import js_render
 from .core.model import Hikari_Model, Input_Model, UserInfo_Model
 # ba_text_em / server_cn 不再被服务端渲染用到（它们现在是浏览器端兼容层的真值来源，
@@ -102,11 +102,11 @@ async def init_hikari_no_output(
             return hikari.error('该功能已被禁用')
         hikari: Hikari_Model = await hikari.Function(hikari)
         return hikari
-    except ValidationError:
-        logger.error(traceback.format_exc())
+    except ValidationError as exc:
+        logger.error(f'查询参数校验失败 error_type={type(exc).__name__}')
         return Hikari_Model().error('参数校验错误，请联系开发者确认入参是否符合Model')
-    except Exception:
-        logger.error(traceback.format_exc())
+    except Exception as exc:
+        logger.error(f'查询处理失败 error_type={type(exc).__name__}')
         return Hikari_Model().error('Hikari-core顶层错误，请检查log')
 
 
@@ -127,8 +127,8 @@ async def callback_hikari(hikari: Hikari_Model) -> Hikari_Model:
         hikari: Hikari_Model = await hikari.Function(hikari)
         return await output_hikari(hikari)
 
-    except Exception:
-        logger.error(traceback.format_exc())
+    except Exception as exc:
+        logger.error(f'候选项查询失败 error_type={type(exc).__name__}')
         return Hikari_Model().error('Hikari-core顶层错误，请检查log')
 
 
@@ -152,37 +152,32 @@ async def output_hikari(hikari: Hikari_Model) -> Hikari_Model:
             if hikari.Status == 'success':
                 # 对 shipInfo节点进行修改 使用本地文件来渲染；头像等远程图片同样先落盘
                 # （见 core/user_image_cache.py），别让浏览器去等几十个第三方 CDN 请求
-                template_data = await set_render_params(
-                    await localize_user_images(find_and_modify_shipinfo(hikari.Output.Data))
-                )
-            elif hikari.Status == 'wait':
-                template_data = await set_render_params(
-                    await localize_user_images(hikari.Input.Select_Data)
-                )
+                localized = await localize_user_images(find_and_modify_shipinfo(hikari.Output.Data))
             else:
-                template_data = {}
+                localized = await localize_user_images(hikari.Input.Select_Data)
             # 浏览器端渲染（**唯一路径**）：Python 只打包数据与模板源码，
             # 真正的渲染在浏览器里由 Template/hikari-render.js 用 Nunjucks 完成，
             # T2I 服务负责等待页面加载并截图。
-            render_root = template_data.get('template_path')
-            content = js_render.render_shell(
-                hikari.Output.Template,
-                template_data.get('data'),
-                root=render_root,
-            )
+            with diagnostic_stage('render_prepare'):
+                template_data = await set_render_params(localized)
+                content = js_render.render_shell(
+                    hikari.Output.Template,
+                    template_data.get('data'),
+                    root=template_data.get('template_path'),
+                )
             # 测试模式下才赋值给模板内容
             if hikari_config.local_test:
                 hikari.template_content = content
             # 渲染图片时额外保存一份 HTML，便于查看与调试
             if hikari_config.save_template_html:
                 try:
-                    html_dir = get_cache_file() / 'template_html'
-                    html_dir.mkdir(parents=True, exist_ok=True)
-                    html_path = html_dir / os.path.basename(hikari.Output.Template)
-                    html_path.write_text(content, encoding='utf-8')
-                    logger.info(f'已保存渲染HTML: {html_path}')
+                    with diagnostic_stage('html_save'):
+                        html_dir = get_cache_file() / 'template_html'
+                        html_dir.mkdir(parents=True, exist_ok=True)
+                        html_path = html_dir / os.path.basename(hikari.Output.Template)
+                        html_path.write_text(content, encoding='utf-8')
                 except Exception:
-                    logger.error(traceback.format_exc())
+                    pass  # 保留出图流程，保存失败已记录。
             hikari.Output.Data = content
             hikari.Output.Data_Type = str(type(hikari.Output.Data))
             if hikari_config.auto_image:
@@ -197,11 +192,10 @@ async def output_hikari(hikari: Hikari_Model) -> Hikari_Model:
         return hikari
     except BrowserRenderError as e:
         # 服务不可用时返回可操作的文本错误。
-        logger.error(traceback.format_exc())
         return Hikari_Model().error(f'战绩图片生成失败：{e}')
     except Exception as e:
-        logger.error(traceback.format_exc())
-        return Hikari_Model().error(f'Hikari-core顶层错误，请检查log\n{e}')
+        logger.error(f'图片输出失败 error_type={type(e).__name__}')
+        return Hikari_Model().error('战绩图片生成失败，请查看 AstrBot 插件日志')
 
 
 # shipInfo 中需要替换为本地缓存路径的图片字段

@@ -7,6 +7,7 @@ import io
 from pathlib import Path
 
 from PIL import Image
+from ..core.diagnostics import diagnostic_stage
 
 _renderer = ContextVar("yuyuko_renderer", default=None)
 
@@ -37,19 +38,23 @@ def _read_image(path, image_type):
 
 
 async def html_to_pic(html: str, type=None, **kwargs) -> bytes:
-    renderer = _renderer.get()
-    if renderer is None:
-        raise BrowserRenderError("请通过 AstrBot 调用图片渲染")
-    render, umo = renderer
     width = kwargs.get("viewport", {}).get("width", 1200)
     try:
-        source = await asyncio.wait_for(render(
-            "{{ html | safe }}", {"html": html}, return_url=False,
-            options={"full_page": True, "type": "png", "viewport_width": width,
-                     "device_scale_factor_level": "normal"},
-            umo=umo,
-        ), timeout=60)
-        return await asyncio.to_thread(_read_image, source, type or "jpeg")
+        with diagnostic_stage('render_service'):
+            renderer = _renderer.get()
+            if renderer is None:
+                raise BrowserRenderError("请通过 AstrBot 调用图片渲染")
+            render, umo = renderer
+            source = await asyncio.wait_for(render(
+                "{{ html | safe }}", {"html": html}, return_url=False,
+                options={"full_page": True, "type": "png", "viewport_width": width,
+                         "device_scale_factor_level": "normal"},
+                umo=umo,
+            ), timeout=60)
+        with diagnostic_stage('image_decode', format=type or 'jpeg') as summary:
+            data = await asyncio.to_thread(_read_image, source, type or "jpeg")
+            summary['bytes'] = len(data)
+            return data
     except BrowserRenderError:
         raise
     except Exception as exc:

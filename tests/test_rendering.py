@@ -8,13 +8,19 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
+import httpx
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent))
 plugin = importlib.import_module(f"{ROOT.name}.main")
 from hikari_core.Html_Render import BrowserRenderError, html_to_pic, render_scope
-from hikari_core.core import js_render
+from hikari_core.core import js_render, user_image_cache
+from hikari_core import Hikari_Model
+
+sender_module = importlib.import_module(f"{ROOT.name}.yuyuko_bot.sender")
+executor_module = importlib.import_module(f"{ROOT.name}.yuyuko_llm.executor")
+query_module = importlib.import_module(f"{ROOT.name}.yuyuko_llm.query")
 
 
 class ServiceRendering(unittest.IsolatedAsyncioTestCase):
@@ -124,6 +130,141 @@ class PortableResources(unittest.TestCase):
             secret.write_bytes(b"private")
             with self.assertRaises(js_render.JsRenderError):
                 js_render._portable_data(secret.as_uri(), (root / "allowed",))
+
+
+class SendingDiagnostics(unittest.IsolatedAsyncioTestCase):
+    def event(self):
+        return SimpleNamespace(
+            send=AsyncMock(), get_sender_name=lambda: 'private-name',
+            get_sender_id=lambda: 'private-id',
+        )
+
+    async def test_send_failure_reaches_tool_fallback_after_successful_save(self):
+        from hikari_core.core.diagnostics import logger
+
+        event = self.event()
+        event.send.side_effect = OSError('private-send-error')
+        sender = sender_module.OutputSender()
+        executor = executor_module.ToolExecutor(
+            SimpleNamespace(render_lock=asyncio.Semaphore(1)), sender, None, None,
+        )
+        hikari = Hikari_Model().success('fixture')
+        hikari.Output.Data_Type = 'png'
+        result = query_module.QueryResult(
+            ok=True, hikari=hikari, data={'account': 'private-account' * 50, 'wins': 23},
+        )
+        runner = SimpleNamespace(render=AsyncMock(return_value=b'fixture-image'))
+        with tempfile.TemporaryDirectory() as folder, patch.object(
+            sender_module, 'get_temp_dir', return_value=Path(folder),
+        ), patch.object(logger, 'log') as info:
+            status = await executor._send_rendered(runner, result, event)
+            self.assertEqual(status, 'failed')
+            self.assertEqual(next(Path(folder).iterdir()).read_bytes(), b'fixture-image')
+            logs = str(info.call_args_list)
+        self.assertIn('stage=image_save status=completed', logs)
+        self.assertIn('stage=platform_send status=error', logs)
+        for secret in ('private-id', 'private-name', 'private-send-error'):
+            self.assertNotIn(secret, logs)
+        text = executor._format_payload('account', result, image_status=status)
+        self.assertIn('图片没能发给用户', text)
+        self.assertIn('"wins":23', text)
+        self.assertNotIn('图片已经发给用户', text)
+
+    async def test_save_failure_does_not_attempt_platform_send(self):
+        from hikari_core.core.diagnostics import logger
+
+        event = self.event()
+        with patch.object(sender_module, 'render_output_path', side_effect=OSError('private-path')), patch.object(
+            logger, 'log',
+        ) as info:
+            with self.assertRaises(OSError):
+                await sender_module.OutputSender().send_bytes(event, Hikari_Model(), b'fixture')
+        event.send.assert_not_awaited()
+        logs = str(info.call_args_list)
+        self.assertIn('stage=image_save status=error', logs)
+        self.assertNotIn('stage=platform_send', logs)
+        self.assertNotIn('private-path', logs)
+
+    async def test_cancel_pending_records_platform_cancellation(self):
+        from hikari_core.core.diagnostics import logger
+
+        event = self.event()
+        started = asyncio.Event()
+        async def pending_send(_):
+            started.set()
+            await asyncio.Event().wait()
+        event.send.side_effect = pending_send
+        sender = sender_module.OutputSender()
+        hikari = Hikari_Model().success(b'fixture')
+        with tempfile.TemporaryDirectory() as folder, patch.object(
+            sender_module, 'get_temp_dir', return_value=Path(folder),
+        ), patch.object(logger, 'log') as info:
+            await sender.send(event, hikari)
+            await asyncio.wait_for(started.wait(), timeout=3)
+            await sender.cancel_pending()
+        self.assertFalse(sender._bg_tasks)
+        self.assertIn('stage=platform_send status=cancelled', str(info.call_args_list))
+
+    async def test_render_error_result_triggers_existing_fallback(self):
+        executor = executor_module.ToolExecutor(
+            SimpleNamespace(render_lock=asyncio.Semaphore(1)), None, None, None,
+        )
+        result = query_module.QueryResult(ok=True, hikari=Hikari_Model().error('render failed'))
+        runner = SimpleNamespace(render=AsyncMock(return_value=None))
+        self.assertEqual(await executor._send_rendered(runner, result, self.event()), 'failed')
+        runner.render.side_effect = OSError('private-render-error')
+        result.hikari = Hikari_Model().success({})
+        self.assertEqual(await executor._send_rendered(runner, result, self.event()), 'failed')
+
+    async def test_text_only_result_does_not_claim_an_image_was_sent(self):
+        sender = SimpleNamespace(send_bytes=AsyncMock())
+        executor = executor_module.ToolExecutor(
+            SimpleNamespace(render_lock=asyncio.Semaphore(1)), sender, None, None,
+        )
+        result = query_module.QueryResult(ok=True, hikari=Hikari_Model().success({}), data={'wins': 23})
+        runner = SimpleNamespace(render=AsyncMock(return_value=None))
+        status = await executor._send_rendered(runner, result, self.event())
+        self.assertEqual(status, 'skipped')
+        sender.send_bytes.assert_not_awaited()
+        text = executor._format_payload('account', result, image_status=status)
+        self.assertNotIn('图片', text)
+        self.assertIn('"wins":23', text)
+
+        runner.render.return_value = b'fixture-image'
+        status = await executor._send_rendered(runner, result, self.event())
+        self.assertEqual(status, 'sent')
+        text = executor._format_payload('account', result, image_status=status)
+        self.assertIn('图片已经发给用户', text)
+
+    def test_extraction_logs_contain_only_shape_summary(self):
+        with patch.object(executor_module.logger, 'debug') as info:
+            executor_module.ToolExecutor._log_extracted('account', {'private-key': 'private-player'})
+        logs = str(info.call_args_list)
+        self.assertIn('dict, 1 个键', logs)
+        self.assertNotIn('private-key', logs)
+        self.assertNotIn('private-player', logs)
+
+
+class ImageCacheDiagnostics(unittest.IsolatedAsyncioTestCase):
+    async def test_download_errors_are_summarized_per_report(self):
+        from hikari_core.core.diagnostics import logger
+
+        def unavailable(request):
+            return httpx.Response(503, text='private-response')
+
+        data = [{'dogTag': f'https://private-host.invalid/{i}?token=private-token'} for i in range(12)]
+        client = httpx.AsyncClient(transport=httpx.MockTransport(unavailable))
+        with tempfile.TemporaryDirectory() as folder, patch.object(
+            user_image_cache.httpx, 'AsyncClient', return_value=client,
+        ), patch.object(logger, 'log') as log:
+            self.assertIs(await user_image_cache.localize_user_images(data, cache_dir=Path(folder)), data)
+        log.assert_called_once()
+        line = log.call_args.args[1]
+        self.assertIn('stage=image_cache status=degraded', line)
+        self.assertIn('http_error=12', line)
+        self.assertIn('unresolved=12', line)
+        self.assertNotIn('private-', line)
+        self.assertTrue(all(item['dogTag'].startswith('https://') for item in data))
 
 
 if __name__ == "__main__":

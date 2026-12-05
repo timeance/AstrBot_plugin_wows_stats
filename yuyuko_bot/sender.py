@@ -18,6 +18,7 @@ from astrbot.api import logger
 from astrbot.core.message.message_event_result import MessageChain
 
 from hikari_core import Hikari_Model, hikari_config
+from hikari_core.core.diagnostics import diagnostic_stage
 
 from .runtime import get_temp_dir
 
@@ -37,7 +38,7 @@ class OutputSender:
         data = hikari_data.Output.Data
         if isinstance(data, bytes):
             task = asyncio.create_task(
-                self._save_and_send_image(event, hikari_data, data)
+                self._send_background(event, hikari_data, data)
             )
             self._bg_tasks.add(task)
             task.add_done_callback(self._bg_tasks.discard)
@@ -57,7 +58,7 @@ class OutputSender:
 
     async def _save_and_send_image(self, event, hikari_data: Hikari_Model, data: bytes):
         """图片先落盘再按文件发送（调试模式下顺带留一份 HTML 供排查）。"""
-        try:
+        with diagnostic_stage('image_save', bytes=len(data), format=hikari_data.Output.Data_Type):
             img_path = render_output_path(hikari_data, data)
             # 目录正常情况下由 CoreRuntime.start() 建好；这里再兜一次底，
             # 万一被清理掉也不会因为一个目录丢失就发不出图
@@ -67,16 +68,19 @@ class OutputSender:
                     await f.write(hikari_data.template_content)
             async with aiofiles.open(img_path, 'wb') as f:
                 await f.write(data)
+        with diagnostic_stage('platform_send', kind='image', bytes=len(data)):
             await event.send(
                 MessageChain()
                 .at(name=event.get_sender_name(), qq=event.get_sender_id())
                 .file_image(str(img_path))
             )
-        except asyncio.CancelledError:
-            # 插件卸载时主动取消，属于预期路径
-            raise
-        except Exception as e:
-            logger.exception(f"保存/发送图片异常 {e}")
+
+    async def _send_background(self, event, hikari_data, data):
+        try:
+            await self._save_and_send_image(event, hikari_data, data)
+        except Exception as exc:
+            # 后台任务由本类收口，前台 send_bytes 则把失败交给工具生成文字回退。
+            logger.error(f"后台图片任务失败 error_type={type(exc).__name__}")
 
     async def cancel_pending(self) -> None:
         """取消并等待所有在途的图片发送任务。"""
@@ -92,11 +96,12 @@ class OutputSender:
 
 async def reply_text(event, text: str) -> None:
     """给触发指令的用户回一条纯文本（带 @）。"""
-    await event.send(
-        MessageChain()
-        .at(name=event.get_sender_name(), qq=event.get_sender_id())
-        .message(text)
-    )
+    with diagnostic_stage('platform_send', kind='text', chars=len(text)):
+        await event.send(
+            MessageChain()
+            .at(name=event.get_sender_name(), qq=event.get_sender_id())
+            .message(text)
+        )
 
 
 def render_output_path(hikari_data: Hikari_Model, data: bytes) -> Path:

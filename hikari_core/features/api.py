@@ -1,7 +1,6 @@
 import asyncio
 import gzip
 import json
-import traceback
 from base64 import b64encode
 from typing import List
 
@@ -32,8 +31,8 @@ async def get_nation_list(hikari: Hikari_Model):
     except PoolTimeout:
         await recreate_client_yuyuko()
         return
-    except Exception:
-        logger.error(traceback.format_exc())
+    except Exception as exc:
+        logger.error('[阶段诊断] stage=nation_list status=error error_type={}', type(exc).__name__)
 
 
 @handle_yuyuko_errors()
@@ -181,11 +180,10 @@ async def check_yuyuko_cache(hikari: Hikari_Model, server, id):
                 await asyncio.gather(*tasks)
             if not cache_data:
                 return False
-            data_base64 = b64encode(gzip.compress(json.dumps(cache_data))).decode()
+            data_base64 = b64encode(gzip.compress(json.dumps(cache_data).encode('utf-8'))).decode()
             params['data'] = data_base64
             resp = await client_yuyuko.post(yuyuko_cache_url, json=params, timeout=5)
             result = json.loads(resp.content)
-            logger.success(result)
             if result['code'] == 200:
                 return True
             else:
