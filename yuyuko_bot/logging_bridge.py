@@ -12,9 +12,11 @@ import time
 import traceback
 from typing import Any
 
+from astrbot.core.log import LogManager
 from loguru import logger as _loguru
 
-PLUGIN_TAG = "[astrbot_plugin_wows_stats]"
+PLUGIN_NAME = "astrbot_plugin_wows_stats"
+PLUGIN_TAG = f"[{PLUGIN_NAME}]"
 _HIKARI_PREFIX = "hikari_core"
 
 _SHORT_LEVEL = {
@@ -72,8 +74,6 @@ def _get_log_broker() -> Any:
     if _log_broker is not None:
         return _log_broker
     try:
-        from astrbot.core.log import LogManager
-
         _log_broker = getattr(LogManager, "_log_broker", None)
     except Exception:
         _log_broker = None
@@ -107,6 +107,10 @@ def _publish_to_webui(record: dict, extra: dict) -> None:
                 "time": time.time(),
                 "data": f"{color}{line}\u001b[0m" if color else line,
                 "category": "system",
+                "source": "plugin",
+                "plugin_name": PLUGIN_NAME,
+                "platform_id": extra.get("platform_id"),
+                "platform_type": extra.get("platform_type"),
             }
         )
     except Exception:
@@ -128,6 +132,9 @@ def _patch_record(record: dict) -> None:
         extra.setdefault("source_line", record["line"])
         extra.setdefault("is_trace", False)
         extra.setdefault("category", "system")
+        extra.setdefault("source", "plugin")
+        extra.setdefault("plugin_name", PLUGIN_NAME)
+        extra.setdefault("trace_tag", "")
         _publish_to_webui(record, extra)
 
     if _previous_patcher is not None:
@@ -139,6 +146,8 @@ def install() -> None:
     global _installed, _previous_patcher
     if _installed:
         return
+    # 阶段诊断直接走 AstrBot 的插件日志级别与导出链路。
+    LogManager.get_plugin_logger(PLUGIN_NAME)
     _installed = True
 
     core = getattr(_loguru, "_core", None)

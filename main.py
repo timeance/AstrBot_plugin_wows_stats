@@ -75,11 +75,11 @@ def tool_guard(func):
                 return await func(self, event, *args, **kwargs)
         except Exception as e:
             kind = classify_error(e)
-            message = f"LLM 工具 {func.__name__} 执行异常（{kind}）: {e!r}"
+            message = f"LLM 工具 {func.__name__} 执行异常（{kind}） error_type={type(e).__name__}"
             # 程序异常按 error 记（要排查），网络类按 warning 记（可重试）。
             # 注意 AstrBot 的 logger.log 要整数级别，别传 "error" 这样的字符串。
             if kind == ERROR_EXCEPTION:
-                logger.error(message, exc_info=True)
+                logger.error(message)
             else:
                 logger.warning(message)
             return user_error_text(kind)
@@ -204,7 +204,7 @@ class WowsYuyuko(Star):
                             hikari = await callback_hikari(hikari)
                 await self.sender.send(event, hikari)
             except Exception as e:
-                logger.exception(f"指令处理异常 {e}")
+                logger.error(f"指令处理异常 error_type={type(e).__name__}")
                 await reply_text(event, "呜呜呜发生了错误，可能是网络问题，如果过段时间不能恢复请联系麻麻哦~")
 
     @filter.regex(r"^\d+$")

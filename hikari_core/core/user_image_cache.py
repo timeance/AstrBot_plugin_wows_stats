@@ -46,6 +46,7 @@
 """
 
 import asyncio
+from collections import Counter
 import hashlib
 import os
 import re
@@ -55,10 +56,10 @@ from typing import Iterator, Optional, Tuple
 from urllib.parse import parse_qsl, unquote, urlparse
 
 import httpx
-from loguru import logger
 
 from .cache_utils import get_cache_file
 from .config import hikari_config
+from .diagnostics import diagnostic_stage
 
 # 缓存子目录名（与 ship_cache 同级，都在 get_cache_file() 下）
 USER_CACHE_DIRNAME = 'user-cache'
@@ -378,42 +379,37 @@ def _lookup(base_dir: Path, bucket: str, url: str, ttl_minutes: int) -> Tuple[Op
 
 async def _download_one(client: httpx.AsyncClient, sem: asyncio.Semaphore,
                         target_dir: Path, url: str) -> Tuple[str, Optional[str]]:
-    """下载一张图并返回 ``(原 URL, file:// 路径)``；失败返回 ``(原 URL, None)``。
-
-    调用前应先用 ``_lookup`` 排除已有缓存的 URL（这里不再查缓存）。
-    """
+    """返回本地路径，或可汇总的失败类型。"""
     async with sem:
         try:
             resp = await client.get(url, timeout=_TIMEOUT)
             resp.raise_for_status()
             raw = resp.content
-        except Exception as e:  # noqa: BLE001  单张图失败不该连累整页渲染
-            logger.warning(f'用户图片下载失败: {url} ({type(e).__name__}: {e})')
-            return url, None
+        except httpx.HTTPStatusError:
+            return '', 'http_error'
+        except httpx.TimeoutException:
+            return '', 'timeout'
+        except Exception:  # 单张图失败时仍可尝试旧图或远程地址。
+            return '', 'download_error'
 
     if not raw:
-        logger.warning(f'用户图片内容为空: {url}')
-        return url, None
+        return '', 'empty'
     if len(raw) > _MAX_BYTES:
-        logger.warning(f'用户图片超过 {_MAX_BYTES // 1024 // 1024}MB: {url}')
-        return url, None
+        return '', 'too_large'
 
     ext = _sniff_ext(raw)
     if ext is None:
         # 拿回来的不是图片（错误页 / 防盗链）—— 不落盘，免得缓存里混进垃圾文件
-        logger.warning(f'用户图片返回的不是图片（content-type={resp.headers.get("content-type")}）: {url}')
-        return url, None
+        return '', 'invalid_image'
 
     path = target_dir / _file_name(url, ext)
     try:
         target_dir.mkdir(parents=True, exist_ok=True)
         path.write_bytes(raw)
-    except OSError as e:
-        logger.warning(f'用户图片写入失败: {url} ({e})')
-        return url, None
+    except OSError:
+        return '', 'write_error'
     _drop_siblings(target_dir, url, keep=path)
-    logger.debug(f'用户图片已缓存: {path.parent.name}/{path.name} ({len(raw)} bytes)')
-    return url, f'file:///{path.as_posix()}'
+    return f'file:///{path.as_posix()}', None
 
 
 async def localize_user_images(data, *, cache_dir: Optional[Path] = None,
@@ -434,8 +430,12 @@ async def localize_user_images(data, *, cache_dir: Optional[Path] = None,
     Returns:
         dict: 同一个 data 对象（就地修改，方便与 find_and_modify_shipinfo 串起来）
     """
+    with diagnostic_stage('image_cache') as summary:
+        return await _localize_user_images(data, cache_dir, ttl_minutes, summary)
+
+
+async def _localize_user_images(data, cache_dir, ttl_minutes, summary):
     entries = []                                  # (桶, URL, 容器, 键名)
-    urls = set()
     for ancestor, container, key in iter_image_slots(data):
         url = container.get(key)
         if not _is_remote_url(url):
@@ -447,8 +447,8 @@ async def localize_user_images(data, *, cache_dir: Optional[Path] = None,
             # 通用图（模板图 / 外链 / 默认海报）：集中一处，别给每个用户各存一份
             bucket = SHARED_DIRNAME
         entries.append((bucket, url, container, key))
-        urls.add(url)
     if not entries:
+        summary.update(status='skipped', slots=0)
         return data
 
     ttl = hikari_config.user_image_cache_ttl_minutes if ttl_minutes is None else ttl_minutes
@@ -470,6 +470,9 @@ async def localize_user_images(data, *, cache_dir: Optional[Path] = None,
             if expired is not None:
                 stale[pair] = expired
 
+    cache_hits = len(resolved)
+    stale_reused = 0
+    errors = Counter()
     # 全部命中且都新鲜时不建客户端：httpx 初始化 SSL 上下文在 Windows 上要 1~2 秒，
     # 而这一层每次渲染都会走一遍，纯浪费
     if pending:
@@ -480,13 +483,14 @@ async def localize_user_images(data, *, cache_dir: Optional[Path] = None,
             fetched = await asyncio.gather(
                 *(_download_one(client, sem, pending[pair], pair[1]) for pair in pairs)
             )
-        for pair, (url, local) in zip(pairs, fetched):
-            if local:
+        for pair, (local, error) in zip(pairs, fetched):
+            if error is None:
                 resolved[pair] = local
-            elif pair in stale:
-                # 刷新失败（网络抖动 / 源站挂了）→ 用旧图，别退回远程地址
-                logger.debug(f'用户图片刷新失败，继续用旧图: {stale[pair].parent.name}/{stale[pair].name}')
-                resolved[pair] = f'file:///{stale[pair].as_posix()}'
+            else:
+                errors[error] += 1
+                if pair in stale:
+                    resolved[pair] = f'file:///{stale[pair].as_posix()}'
+                    stale_reused += 1
 
     replaced = 0
     for bucket, url, container, key in entries:
@@ -494,10 +498,9 @@ async def localize_user_images(data, *, cache_dir: Optional[Path] = None,
         if local:
             container[key] = local
             replaced += 1
-    unresolved = urls - {url for _, url in resolved}
-    if unresolved:
-        # 这几张最终只能让浏览器去远程取（多发生在源站挂了且本地又没旧图时）
-        logger.debug(f'用户图片仍有 {len(unresolved)} 个未本地化，交给浏览器远程加载')
-    logger.debug(f'用户图片本地化: {replaced}/{len(entries)} 个槽位，{len(urls)} 个唯一 URL，'
-                 f'{len({b for b, _ in resolved})} 个目录（{base_dir}）')
+    summary.update(slots=len(entries), localized=replaced, hits=cache_hits,
+                   download_attempts=len(pending), stale_reused=stale_reused,
+                   unresolved=len(entries) - replaced)
+    if errors:
+        summary.update(status='degraded', **errors)
     return data

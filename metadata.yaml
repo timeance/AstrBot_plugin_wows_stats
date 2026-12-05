@@ -6,7 +6,7 @@ desc: >-
   舰船筛选及军团查询，提供 12 个 LLM 工具。战绩图采用无背景图片的高对比度布局，
   默认使用 AstrBot html_render，可在插件配置中切换自建 t2i_endpoint。
   默认使用上游公共 API key，支持在配置中填写自定义 key；数据可用性以服务端返回为准。
-version: v1.2.2
+version: v1.2.3
 author: timeance
 repo: https://github.com/timeance/AstrBot_plugin_wows_stats
 social_link: https://github.com/timeance/AstrBot_plugin_wows_stats/issues

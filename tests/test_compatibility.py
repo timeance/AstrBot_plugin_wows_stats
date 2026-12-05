@@ -1,23 +1,29 @@
 """Offline regression checks against an installed, real AstrBot package."""
 
+import asyncio
+from base64 import b64decode
+import gzip
 import importlib
 import json
+import logging
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent))
 plugin = importlib.import_module(f"{ROOT.name}.main")
 
 import httpx
+from astrbot.core.log import LogManager
 from astrbot.core.provider.register import llm_tools
 from astrbot.core.star.filter.command import CommandFilter, GreedyStr
 from astrbot.core.star.star_handler import star_handlers_registry
 from hikari_core.core import http_client, utils
-from hikari_core.features import system
+from hikari_core.features import api, system
 
 
 class ApiKeyConfiguration(unittest.TestCase):
@@ -79,6 +85,101 @@ class AstrBotCompatibility(unittest.TestCase):
 
 
 class HttpxCompatibility(unittest.IsolatedAsyncioTestCase):
+    async def test_cache_refresh_keeps_result_without_logging_upstream_payload(self):
+        client = SimpleNamespace(post=AsyncMock(side_effect=[
+            httpx.Response(200, json={'code': 201, 'data': {'DEV': 'fixture'}}),
+            httpx.Response(200, json={'code': 200, 'message': 'private-cache-response'}),
+        ]))
+
+        async def fetch(cache_data, key, url):
+            cache_data[key] = '舰船战绩'
+
+        with patch.object(api, 'get_client_yuyuko', new=AsyncMock(return_value=client)), \
+             patch.object(api, 'get_wg_info', side_effect=fetch), \
+             patch.object(api.logger, 'success') as log:
+            self.assertTrue(await api.check_yuyuko_cache(plugin.Hikari_Model(), 'asia', 1))
+        self.assertEqual(client.post.await_count, 2)
+        payload = client.post.await_args.kwargs['json']['data']
+        self.assertEqual(json.loads(gzip.decompress(b64decode(payload))), {'DEV': '舰船战绩'})
+        self.assertNotIn('private-cache-response', str(log.call_args_list))
+
+    async def test_nation_list_failure_logs_only_stage_and_error_type(self):
+        for get, error_type in (
+            (AsyncMock(side_effect=httpx.ConnectError('https://private-url.invalid/?token=private-token')), 'ConnectError'),
+            (AsyncMock(return_value=httpx.Response(200, content=b'private-response-body')), 'JSONDecodeError'),
+        ):
+            with self.subTest(error_type=error_type), \
+                 patch.object(api, 'get_client_yuyuko', new=AsyncMock(return_value=SimpleNamespace(get=get))), \
+                 patch.object(api.logger, 'error') as log:
+                self.assertIsNone(await api.get_nation_list(plugin.Hikari_Model()))
+            logs = str(log.call_args_list)
+            self.assertIn('stage=nation_list status=error', logs)
+            self.assertIn(error_type, logs)
+            for private in ('private-url', 'private-token', 'private-response-body'):
+                self.assertNotIn(private, logs)
+
+    async def test_yuyuko_diagnostics_cover_http_failures_without_private_data(self):
+        from hikari_core.core.diagnostics import diagnostic_stage, logger
+
+        broker = SimpleNamespace(publish=Mock())
+
+        def respond(request):
+            if request.method == 'POST':
+                raise httpx.ConnectTimeout('private-transport-detail', request=request)
+            return httpx.Response(503, json={'message': 'private-response-body'})
+
+        self.addCleanup(logger.setLevel, logger.level)
+        logger.setLevel(logging.DEBUG)
+        with patch.object(LogManager, '_log_broker', None), patch.object(
+            logger, 'handlers', list(logger.handlers),
+        ):
+            LogManager.set_queue_handler(logger, broker)
+            async with http_client.YuyukoClient(transport=httpx.MockTransport(respond)) as client:
+                response = await client.get(
+                    'https://private-host.invalid/private-path?token=private-query',
+                    headers={'Authorization': 'private-authorization'},
+                )
+                self.assertEqual(response.status_code, 503)
+                with self.assertRaises(httpx.ConnectTimeout):
+                    await client.post('https://example.invalid/')
+            with self.assertRaises(asyncio.CancelledError):
+                with diagnostic_stage('cancel_fixture'):
+                    raise asyncio.CancelledError()
+            logger.setLevel(logging.WARNING)
+            with diagnostic_stage('suppressed_fixture'):
+                pass
+
+        logs = str(broker.publish.call_args_list)
+        for secret in ('private-host', 'private-path', 'private-query',
+                       'private-authorization', 'private-response-body', 'private-transport-detail'):
+            self.assertNotIn(secret, logs)
+        for field in ('stage=yuyuko_http', 'status=error', 'http_status=503',
+                      'elapsed_ms=', 'error_type=ConnectTimeout', 'status=cancelled'):
+            self.assertIn(field, logs)
+        self.assertNotIn('suppressed_fixture', logs)
+        for call in broker.publish.call_args_list:
+            entry = call.args[0]
+            self.assertEqual(entry['source'], 'plugin')
+            self.assertEqual(entry['plugin_name'], 'astrbot_plugin_wows_stats')
+
+    async def test_query_business_failure_is_not_reported_as_completed(self):
+        from hikari_core.core.http_error_handler import handle_yuyuko_errors
+        from hikari_core.core.diagnostics import logger
+        from hikari_core.core.model import Hikari_Model
+
+        @handle_yuyuko_errors()
+        async def query(hikari):
+            hikari.Output.Yuyuko_Code = 403
+            return hikari.failed('private-query-response')
+
+        with patch.object(logger, 'log') as info:
+            result = await query(Hikari_Model())
+        self.assertEqual(result.Status, 'failed')
+        logs = str(info.call_args_list)
+        self.assertIn('status=failed', logs)
+        self.assertIn('api_code=403', logs)
+        self.assertNotIn('private-query-response', logs)
+
     async def test_wg_client_with_and_without_proxy(self):
         for proxy in (None, "http://127.0.0.1:7890"):
             with self.subTest(proxy=proxy), patch.object(http_client.hikari_config, "proxy", proxy):

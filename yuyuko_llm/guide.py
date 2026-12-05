@@ -262,7 +262,7 @@ class ToolGuard:
             bucket.popleft()
         if len(bucket) >= limit:
             wait = max(1, int(self._window - (now - bucket[0])))
-            logger.info(f"LLM 工具调用超限 session={session} limit={limit}/{self._window:.0f}s")
+            logger.info(f"LLM 工具调用超限 limit={limit}/{self._window:.0f}s")
             return f"查询太频繁啦，请等 {wait} 秒后再试~"
         bucket.append(now)
         return None

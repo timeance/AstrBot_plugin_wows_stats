@@ -90,11 +90,11 @@ async def resolve_identity(platform: str, platform_id: str) -> dict[str, str] | 
         resp = await client.get(url, params=params, timeout=20)
         result = resp.json()
     except Exception as e:  # noqa: BLE001
-        logger.warning(f"解析绑定账号失败: {e!r}")
+        logger.warning(f"解析绑定账号失败 error_type={type(e).__name__}")
         return None
 
     if result.get("code") != 200 or not result.get("data"):
-        logger.info(f"平台用户未绑定游戏账号: {platform}/{platform_id}（{result.get('message')}）")
+        logger.info("绑定账号查询未返回可用账号")
         return None
 
     items = [x for x in result["data"] if isinstance(x, dict) and x.get("accountId")]
@@ -119,7 +119,7 @@ async def resolve_identity(platform: str, platform_id: str) -> dict[str, str] | 
     }
     _IDENTITY_CACHE[key] = identity
     _identity_cached_at[key] = time.monotonic()
-    logger.info(f"解析到绑定账号: {identity}")
+    logger.info("绑定账号解析完成")
     return identity
 
 
@@ -406,11 +406,10 @@ class QueryRunner:
             result.ok = True
             return result
         except Exception as e:
-            logger.exception(f"LLM 工具查询异常: {e}")
+            logger.error(f"LLM 工具查询异常 error_type={type(e).__name__}")
             # 分类交给上层决定话术：网络波动提示重试，程序异常引导加群反馈
             result.ok = False
             result.error_kind = classify_error(e)
-            result.message = str(e) or type(e).__name__
             return result
 
     async def render(self, result: QueryResult) -> bytes | None:
@@ -422,12 +421,7 @@ class QueryRunner:
         hikari = result.hikari
         if hikari is None or not result.ok:
             return None
-        try:
-            hikari = await output_hikari(hikari)
-        except Exception as e:
-            # output_hikari 内部通常已兜住异常并转成 error 状态，这里只防空
-            logger.warning(f"LLM 工具渲染失败: {e}")
-            return None
+        hikari = await output_hikari(hikari)
         if hikari is not result.hikari:
             result.hikari = hikari
         data = hikari.Output.Data

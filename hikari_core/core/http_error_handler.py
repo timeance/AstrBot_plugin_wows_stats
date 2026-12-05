@@ -5,7 +5,6 @@
 """
 
 import inspect
-import traceback
 from asyncio.exceptions import TimeoutError
 from functools import wraps
 from typing import Any, Callable, List, Optional, Union
@@ -19,6 +18,7 @@ from .http_client import (
     recreate_client_yuyuko,
 )
 from .model import Hikari_Model
+from .diagnostics import diagnostic_stage
 
 # 字符串名 → recreate 函数的映射
 _RECREATE_REGISTRY: dict[str, Callable] = {
@@ -54,7 +54,7 @@ def handle_yuyuko_errors(
     timeout_message: str = "请求超时了，请过会儿再尝试哦~",
     pool_timeout_message: str = "连接池异常，请尝试重新查询~",
     exception_message: str = "wuwuwu出了点问题，请联系麻麻解决",
-    include_exception: bool = True,
+    include_exception: bool = False,
 ) -> Callable:
     """为 yuyuko HTTP 请求函数添加统一的异常处理。
 
@@ -103,33 +103,43 @@ def handle_yuyuko_errors(
     def decorator(func: Callable) -> Callable:
         @wraps(func)
         async def wrapper(*args: Any, **kwargs: Any) -> Any:
-            try:
-                return await func(*args, **kwargs)
-            except (TimeoutError, ConnectTimeout):
-                logger.warning(traceback.format_exc())
-                hikari = _get_hikari(func, args, kwargs)
-                if hikari is not None:
-                    return hikari.error(timeout_message)
-                raise
-            except PoolTimeout:
-                for recreate in recreate_funcs:
-                    await recreate()
-                logger.info("连接池已重新创建")
-                hikari = _get_hikari(func, args, kwargs)
-                if hikari is not None:
-                    return hikari.error(pool_timeout_message)
-                raise
-            except Exception as e:
-                logger.error(traceback.format_exc())
-                hikari = _get_hikari(func, args, kwargs)
-                if hikari is not None:
-                    msg = (
-                        f"{exception_message}\n{e}"
-                        if include_exception
-                        else exception_message
-                    )
-                    return hikari.error(msg)
-                raise
+            with diagnostic_stage('query', operation=func.__name__) as summary:
+                try:
+                    result = await func(*args, **kwargs)
+                    if isinstance(result, Hikari_Model):
+                        if isinstance(result.Output.Yuyuko_Code, int):
+                            summary['api_code'] = result.Output.Yuyuko_Code
+                        if result.Status in ('failed', 'error'):
+                            summary['status'] = result.Status
+                        elif result.Status == 'wait':
+                            summary['status'] = 'waiting'
+                    return result
+                except (TimeoutError, ConnectTimeout) as exc:
+                    summary.update(status='error', error_type=type(exc).__name__)
+                    hikari = _get_hikari(func, args, kwargs)
+                    if hikari is not None:
+                        return hikari.error(timeout_message)
+                    raise
+                except PoolTimeout as exc:
+                    summary.update(status='error', error_type=type(exc).__name__)
+                    for recreate in recreate_funcs:
+                        await recreate()
+                    logger.info("连接池已重新创建")
+                    hikari = _get_hikari(func, args, kwargs)
+                    if hikari is not None:
+                        return hikari.error(pool_timeout_message)
+                    raise
+                except Exception as e:
+                    summary.update(status='error', error_type=type(e).__name__)
+                    hikari = _get_hikari(func, args, kwargs)
+                    if hikari is not None:
+                        msg = (
+                            f"{exception_message}\n{e}"
+                            if include_exception
+                            else exception_message
+                        )
+                        return hikari.error(msg)
+                    raise
 
         return wrapper
 

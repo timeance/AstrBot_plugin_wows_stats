@@ -4,7 +4,7 @@
 ![AstrBot](https://img.shields.io/badge/AstrBot-%3E%3D4.29.4%2C%3C5-blue)
 ![Python](https://img.shields.io/badge/Python-3.12%2B-blue)
 
-基于 Yuyuko API 的 AstrBot 战舰世界战绩插件。查询账号、单船、近期战绩与军团信息，也可通过自然语言调用 12 个 LLM 工具。
+基于 Yuyuko API 的 AstrBot 战舰世界战绩插件。支持账号、单船、近期战绩与军团查询，也可通过自然语言调用 LLM 工具获取战报。
 
 本项目基于 [AstrByWowsYuyukoBot](https://github.com/JustOneSummer/AstrByWowsYuyukoBot) 维护，内置 Hikari-core-v2。已适配 HTTPX 0.28+，出图默认使用 AstrBot 的 `html_render` 服务；插件自身无需安装 Playwright 或 Chromium。
 
@@ -31,7 +31,7 @@
 | 战绩数据 | 可用的 Yuyuko API token，以及对数据服务的网络访问 |
 | 图片渲染 | AstrBot 默认网络出图服务，或兼容的自建 T2I 服务 |
 
-回归测试覆盖 AstrBot **4.29.4** 和 **4.30.0-beta.1**。其他版本仍需结合实际运行环境验证。数据服务、聊天平台及自建出图服务的可用性各自独立。
+CI 回归测试矩阵包含 AstrBot **4.29.4** 和 **4.30.3**。数据服务、聊天平台及自建出图服务的可用性各自独立。
 
 ## 安装与升级
 
@@ -135,7 +135,7 @@ docker run -d --name astrbot-t2i -p 127.0.0.1:8999:8999 soulter/astrbot-t2i-serv
 
 ## AI 查询
 
-在 AstrBot 中配置支持工具调用的模型，并保持 `llm_tool_enable` 开启后，可以询问“我的近期战绩怎么样”“查一下我的大和战绩”。
+在 AstrBot 中配置支持工具调用的模型，并保持 `llm_tool_enable` 开启后，可以询问“我的近期战绩怎么样”“查一下我的大和战绩”。下列 12 个工具可分别开关。
 
 | 工具 | 用途 |
 | --- | --- |
@@ -160,6 +160,8 @@ docker run -d --name astrbot-t2i -p 127.0.0.1:8999:8999 soulter/astrbot-t2i-serv
 
 调试日志、缓存图片和调试 HTML 可能含账号昵称、ID 与战绩。提交 Issue 前请删除 token、鉴权头和不希望公开的个人信息。
 
+在 AstrBot 日志中按插件筛选，可查看外部查询、图片缓存、渲染、保存与发送的故障阶段和耗时。将插件日志级别设为 `DEBUG` 可查看正常阶段与缓存命中统计。阶段摘要只记录类型、计数、状态码和耗时，国家列表查询失败时只记录阶段与错误类型。LLM 工具出图或发送失败时，会将已查到的战绩交给模型生成文字回复。发送阶段完成表示发送调用正常返回。
+
 | 现象 | 排查方向 |
 | --- | --- |
 | 提示正在准备资源 | 首次下载可能需要时间；查看初始化日志和资源下载网络 |
@@ -176,19 +178,20 @@ docker run -d --name astrbot-t2i -p 127.0.0.1:8999:8999 soulter/astrbot-t2i-serv
 
 `hikari_core/` 随插件分发，不依赖停止维护的 PyPI 包。渲染入口位于 `hikari_core/Html_Render/data_source.py`，AstrBot 适配在 `main.py`，共用战绩样式在 `hikari_core/Template/report-v6.css`。
 
-在 Python 3.12+ 的独立虚拟环境中：
+在 Python 3.12+ 的独立虚拟环境中运行检查。
 
 ```sh
-python -m pip install "astrbot==4.29.4" -r requirements.txt
+python -m pip install "astrbot==4.30.3" -r requirements.txt
 python -m unittest discover -s tests -p test_compatibility.py -v
 python -m unittest discover -s tests -p test_rendering.py -v
 python tests/test_coverage.py
+python tests/test_llm_extract.py --case account --fixture tests/fixtures/account_info.json
 python -m pip check
 ```
 
-GitHub Actions 在主分支推送、PR 和手动触发时检查元数据与兼容性，测试矩阵包含 AstrBot 4.29.4 和 4.30.0b1。自动测试使用模拟 API 和本机回环 T2I 服务，不发送 QQ 消息，也不访问真实战绩账号。实际平台收图和服务连通性仍需部署后验收。
+GitHub Actions 在主分支推送、PR 和手动触发时检查元数据、兼容性、渲染与提取字段，测试矩阵包含 AstrBot 4.29.4 和 4.30.3。自动测试使用模拟 API 和本机回环 T2I 服务。
 
-`metadata.yaml` 已提供插件标识、展示名称、描述、版本、作者、仓库、支持平台和 AstrBot 版本范围。代码仓库可直接安装；填写商店元数据不等于已经通过插件市场审核。
+`metadata.yaml` 包含插件标识、展示名称、描述、版本、作者、仓库、支持平台和 AstrBot 版本范围。
 
 ## 来源与致谢
 
