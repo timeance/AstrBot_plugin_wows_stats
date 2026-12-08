@@ -16,8 +16,7 @@ AstrBot 用 ``ft.handler.__module__ == metadata.module_path`` 判断工具归属
 （``astrbot/core/star/star_manager.py``），只有 ``main.py`` 的模块路径等于插件模块路径，
 工具才能拿到 ``self``（Star 实例）并出现在面板的启停列表里。
 
-导入顺序提醒：``query`` / ``executor`` 依赖 ``hikari_core``，
-调用方需先 ``import yuyuko_bot``（它负责把内置源码挂进 ``sys.path``）。
+``query`` / ``executor`` 使用插件包内的 ``hikari_core``，随宿主重载清理。
 """
 
 from .executor import ToolExecutor

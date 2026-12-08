@@ -7,15 +7,15 @@ from typing import List
 from httpx import PoolTimeout
 from loguru import logger
 
-from hikari_core.core.config import hikari_config
-from hikari_core.core.http_client import (
+from ..core.config import hikari_config
+from ..core.http_client import (
     get_client_wg,
     get_client_yuyuko,
     recreate_client_wg,
     recreate_client_yuyuko,
 )
-from hikari_core.core.http_error_handler import handle_yuyuko_errors
-from hikari_core.core.model import Hikari_Model, ShipInfo
+from ..core.http_error_handler import handle_yuyuko_errors
+from ..core.model import Hikari_Model, ShipInfo
 
 
 async def get_nation_list(hikari: Hikari_Model):

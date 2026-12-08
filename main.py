@@ -33,8 +33,8 @@ from .yuyuko_bot import (
     install_logging_bridge,
     reply_text,
 )
-from hikari_core import Hikari_Model, callback_hikari, init_hikari  # noqa: E402
-from hikari_core.Html_Render import render_scope
+from .hikari_core import Hikari_Model, callback_hikari, init_hikari  # noqa: E402
+from .hikari_core.Html_Render import render_scope
 from .yuyuko_llm import (  # noqa: E402
     COMMAND_BUILDERS,
     ERROR_EXCEPTION,
@@ -57,6 +57,7 @@ COMMAND = "wws"
 PLATFORM_MAP = {
     "aiocqhttp": "QQ",
     "qq_official": "QQ_OFFICIAL",
+    "lark": "LARK",
 }
 
 # 近期查询的天数上限（防止模型填 99999 把上游拖死）

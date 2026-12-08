@@ -13,15 +13,15 @@ from urllib.parse import urlparse
 import httpx
 from loguru import logger
 
-from hikari_core import __version__
-from hikari_core.core.admin import is_admin
-from hikari_core.core.cache_utils import get_cache_file, get_cache_file_str
-from hikari_core.core.config import hikari_config
-from hikari_core.core.constants import template_path
-from hikari_core.core.http_client import get_client_default
-from hikari_core.core.http_error_handler import handle_yuyuko_errors
-from hikari_core.core.model import Hikari_Model
-from hikari_core.core.template_registry import Templates
+from .. import __version__
+from ..core.admin import is_admin
+from ..core.cache_utils import get_cache_file, get_cache_file_str
+from ..core.config import hikari_config
+from ..core.constants import template_path
+from ..core.http_client import get_client_default
+from ..core.http_error_handler import handle_yuyuko_errors
+from ..core.model import Hikari_Model
+from ..core.template_registry import Templates
 
 executor = ThreadPoolExecutor()
 

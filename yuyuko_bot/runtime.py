@@ -9,7 +9,7 @@ import shutil
 
 from astrbot.api import logger
 
-from hikari_core import get_cache_file, set_hikari_config
+from ..hikari_core import get_cache_file, set_hikari_config
 
 from .config import build_hikari_config
 
@@ -96,7 +96,7 @@ async def clean_temp_dir() -> None:
 
 def _shutdown_scheduler() -> None:
     """停掉 hikari-core 的 APScheduler 定时任务。"""
-    from hikari_core.core.config import _scheduler
+    from ..hikari_core.core.config import _scheduler
 
     # local_test=True 时不会启动定时任务，此时 shutdown 会抛 SchedulerNotRunningError
     if _scheduler.running:

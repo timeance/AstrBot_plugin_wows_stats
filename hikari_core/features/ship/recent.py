@@ -3,12 +3,12 @@ import json
 
 from loguru import logger
 
-from hikari_core.core.config import hikari_config
-from hikari_core.core.http_client import get_client_yuyuko
-from hikari_core.core.http_error_handler import handle_yuyuko_errors
-from hikari_core.core.model import Hikari_Model
-from hikari_core.core.template_registry import Templates
-from hikari_core.features.api import check_yuyuko_cache, get_AccountIdByName, get_user_ship_byName, get_ship_byName
+from ...core.config import hikari_config
+from ...core.http_client import get_client_yuyuko
+from ...core.http_error_handler import handle_yuyuko_errors
+from ...core.model import Hikari_Model
+from ...core.template_registry import Templates
+from ...features.api import check_yuyuko_cache, get_AccountIdByName, get_user_ship_byName, get_ship_byName
 
 
 # fmt: on

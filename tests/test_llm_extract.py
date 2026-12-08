@@ -40,17 +40,18 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import importlib
 import json
 import os
 import sys
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
-# 让脚本能直接跑：把插件根目录挂进 sys.path，`from hikari_core import ...` 才可用
+# 通过插件目录的实际包名导入内置 Hikari。
 # ---------------------------------------------------------------------------
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
-if str(PLUGIN_ROOT) not in sys.path:
-    sys.path.insert(0, str(PLUGIN_ROOT))
+if str(PLUGIN_ROOT.parent) not in sys.path:
+    sys.path.insert(0, str(PLUGIN_ROOT.parent))
 
 # Windows 控制台默认 GBK，打印战绩数据里的特殊字符（舰名符号等）会抛
 # UnicodeEncodeError 把整个用例打断。这里强制走 UTF-8，错误只替换不中断。
@@ -103,16 +104,14 @@ def _case_table():
     - **传 --nickname [--server]**：走「服务器+昵称」查询，
       **不需要任何绑定**，所以可以拿任意账号测 —— 推荐排查提取问题时用这个。
     """
-    from yuyuko_llm import (
-        COMMAND_BUILDERS,
-        build_account_command,
-        build_literal_command,
-        build_recent_command,
-        build_roll_command,
-        build_ship_command,
-        build_ship_recent_command,
-        build_ships_command,
-    )
+    COMMAND_BUILDERS = importlib.import_module(f"{PLUGIN_ROOT.name}.yuyuko_llm").COMMAND_BUILDERS
+    build_account_command = importlib.import_module(f"{PLUGIN_ROOT.name}.yuyuko_llm").build_account_command
+    build_literal_command = importlib.import_module(f"{PLUGIN_ROOT.name}.yuyuko_llm").build_literal_command
+    build_recent_command = importlib.import_module(f"{PLUGIN_ROOT.name}.yuyuko_llm").build_recent_command
+    build_roll_command = importlib.import_module(f"{PLUGIN_ROOT.name}.yuyuko_llm").build_roll_command
+    build_ship_command = importlib.import_module(f"{PLUGIN_ROOT.name}.yuyuko_llm").build_ship_command
+    build_ship_recent_command = importlib.import_module(f"{PLUGIN_ROOT.name}.yuyuko_llm").build_ship_recent_command
+    build_ships_command = importlib.import_module(f"{PLUGIN_ROOT.name}.yuyuko_llm").build_ships_command
 
     # 返回 (命令构造, 提取器, 说明, 是否需要「查自己」的账号上下文)
     # 最后一个标记对应插件里 ToolExecutor 的 inject_identity：
@@ -203,7 +202,7 @@ def _fail_hint(case: str) -> str:
 def _stub_browser_render() -> None:
     """用假图片隔离网络出图服务，本工具只验证提取结果与文本。"""
     try:
-        import hikari_core
+        hikari_core = importlib.import_module(f"{PLUGIN_ROOT.name}.hikari_core")
 
         async def _fake_pic(*_args, **_kwargs) -> bytes:
             return b"\x89PNG\r\n\x1a\n(fake)"
@@ -245,7 +244,8 @@ async def run_case(
         # 离线：读夹具后**照样走插件的提取函数**。
         # 早先这里直接把原始响应当结果（result.data = raw），
         # 于是打印的是 15k 行原始 JSON（19 万字符），而不是提取后的关键信息。
-        from yuyuko_llm.query import QueryResult, QueryRunner
+        QueryResult = importlib.import_module(f"{PLUGIN_ROOT.name}.yuyuko_llm.query").QueryResult
+        QueryRunner = importlib.import_module(f"{PLUGIN_ROOT.name}.yuyuko_llm.query").QueryRunner
 
         raw = json.loads(fixture.read_text(encoding="utf-8"))
         result = QueryResult(
@@ -255,7 +255,7 @@ async def run_case(
         )
         source = f"离线夹具 {fixture.name}"
     else:
-        from yuyuko_llm.query import QueryRunner
+        QueryRunner = importlib.import_module(f"{PLUGIN_ROOT.name}.yuyuko_llm.query").QueryRunner
 
         runner = QueryRunner(
             platform=platform, platform_id=platform_id, bot_id=bot_id, group_id=None
@@ -341,9 +341,9 @@ def _format_for_llm(extractor: str, extracted, truncate: bool = False) -> str:
     ``truncate=False``（默认）：不截断，测试时看全量数据。
     传 True 则按插件的 MAX_PAYLOAD_CHARS 截断，用来核对线上真实会喂多少。
     """
-    sys.path.insert(0, str(PLUGIN_ROOT))
-    from yuyuko_llm.executor import MAX_PAYLOAD_CHARS
-    from yuyuko_llm.tool_spec import SERVER_CODE_HINT
+    sys.path.insert(0, str(PLUGIN_ROOT.parent))
+    MAX_PAYLOAD_CHARS = importlib.import_module(f"{PLUGIN_ROOT.name}.yuyuko_llm.executor").MAX_PAYLOAD_CHARS
+    SERVER_CODE_HINT = importlib.import_module(f"{PLUGIN_ROOT.name}.yuyuko_llm.tool_spec").SERVER_CODE_HINT
 
     if isinstance(extracted, str):
         text = extracted.strip()
@@ -459,7 +459,7 @@ async def main() -> int:
 
     if args.verbose:
         _hr("初始化 hikari-core" + ("（离线夹具模式）" if use_fixture else ""))
-    from hikari_core import set_hikari_config
+    set_hikari_config = importlib.import_module(f"{PLUGIN_ROOT.name}.hikari_core").set_hikari_config
 
     TEST_CACHE.mkdir(parents=True, exist_ok=True)
     # local_test=True：跳过 OSS 模板更新与定时任务（hikari 自带的测试开关）

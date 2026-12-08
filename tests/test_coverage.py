@@ -10,12 +10,13 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-for p in (str(ROOT), str(ROOT / "tools")):
+for p in (str(ROOT.parent), str(ROOT), str(ROOT / "tools")):
     if p not in sys.path:
         sys.path.insert(0, p)
 
@@ -28,8 +29,8 @@ from fixtures import (  # noqa: E402
     ship_fixture,
     ships_list_fixture,
 )
-import yuyuko_bot  # noqa: E402,F401 - install the same logging bridge as main.py
-from yuyuko_llm import BattleStatsExtractor as E  # noqa: E402
+importlib.import_module(f"{ROOT.name}.yuyuko_bot")
+E = importlib.import_module(f"{ROOT.name}.yuyuko_llm").BattleStatsExtractor
 
 FAILS: list[str] = []
 
