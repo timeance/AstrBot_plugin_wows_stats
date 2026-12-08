@@ -22,11 +22,44 @@ from astrbot.core.log import LogManager
 from astrbot.core.provider.register import llm_tools
 from astrbot.core.star.filter.command import CommandFilter, GreedyStr
 from astrbot.core.star.star_handler import star_handlers_registry
-from hikari_core.core import http_client, utils
-from hikari_core.features import api, system
+http_client = importlib.import_module(f"{ROOT.name}.hikari_core.core.http_client")
+utils = importlib.import_module(f"{ROOT.name}.hikari_core.core.utils")
+api = importlib.import_module(f"{ROOT.name}.hikari_core.features.api")
+system = importlib.import_module(f"{ROOT.name}.hikari_core.features.system")
 
 
 class ApiKeyConfiguration(unittest.TestCase):
+    def test_foreign_or_stale_hikari_modules_cannot_break_plugin_reload(self):
+        import subprocess
+        import textwrap
+
+        code = textwrap.dedent(f"""
+            import importlib, sys, types
+            sys.path.insert(0, {str(ROOT.parent)!r})
+            foreign = types.ModuleType('hikari_core')
+            foreign.__path__ = []
+            render = types.ModuleType('hikari_core.Html_Render')
+            sys.modules['hikari_core'] = foreign
+            sys.modules['hikari_core.Html_Render'] = render
+            first = importlib.import_module({ROOT.name + '.main'!r})
+            assert first.Hikari_Model.__module__.startswith({ROOT.name + '.hikari_core.'!r})
+            for name in list(sys.modules):
+                if name == {ROOT.name!r} or name.startswith({ROOT.name + '.'!r}):
+                    del sys.modules[name]
+            second = importlib.import_module({ROOT.name + '.main'!r})
+            assert second.Hikari_Model is not first.Hikari_Model
+            assert sys.modules['hikari_core'] is foreign
+            assert sys.modules['hikari_core.Html_Render'] is render
+            assert not hasattr(render, 'BrowserRenderError')
+        """)
+        result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_supported_platform_mapping_preserves_upstream_identity_types(self):
+        for platform, expected in (("aiocqhttp", "QQ"), ("qq_official", "QQ_OFFICIAL"), ("lark", "LARK")):
+            event = SimpleNamespace(get_platform_name=lambda: platform)
+            self.assertEqual(plugin._platform_of(event), expected)
+
     def test_default_custom_and_empty_api_keys(self):
         mapping = importlib.import_module(f"{ROOT.name}.yuyuko_bot.config")
         schema = json.loads((ROOT / "_conf_schema.json").read_text(encoding="utf-8"))
@@ -45,14 +78,14 @@ class ApiKeyConfiguration(unittest.TestCase):
             )
 
     def test_startup_logs_do_not_expose_credentials(self):
-        from hikari_core.core import config as core_config
+        core_config = importlib.import_module(f"{ROOT.name}.hikari_core.core.config")
 
         with (
             patch.object(core_config, "hikari_config", core_config.Config_Model()),
             patch.object(core_config.logger, "info") as info,
-            patch("hikari_core.core.cache_utils.initial_cache_file"),
-            patch("hikari_core.core.admin.load_admin_cache"),
-            patch("hikari_core.core.admin.generate_check_admin", return_value=None),
+            patch(f"{ROOT.name}.hikari_core.core.cache_utils.initial_cache_file"),
+            patch(f"{ROOT.name}.hikari_core.core.admin.load_admin_cache"),
+            patch(f"{ROOT.name}.hikari_core.core.admin.generate_check_admin", return_value=None),
         ):
             core_config.set_hikari_config(
                 token="test-private-api-key", Authorization="test-private-authorization",
@@ -85,6 +118,63 @@ class AstrBotCompatibility(unittest.TestCase):
 
 
 class HttpxCompatibility(unittest.IsolatedAsyncioTestCase):
+    async def test_lark_explicit_account_reaches_the_query_handler(self):
+        hikari_core = importlib.import_module(f"{ROOT.name}.hikari_core")
+
+        analyze = hikari_core.analyze_command
+        handler = AsyncMock(side_effect=lambda model: model.success('synthetic result'))
+
+        async def parse(model):
+            model = await analyze(model)
+            self.assertEqual(model.Status, 'init')
+            self.assertEqual(model.Input.Search_Type, 3)
+            self.assertEqual(model.Input.Server, 'asia')
+            self.assertEqual(model.Input.AccountName, 'synthetic-name')
+            model.Function = handler
+            return model
+
+        with patch.object(hikari_core, 'analyze_command', side_effect=parse):
+            result = await hikari_core.init_hikari_no_output(
+                platform='LARK', PlatformId='ou_user', BotId='ou_bot',
+                command_text='asia synthetic-name recent 7',
+            )
+        self.assertEqual(result.Status, 'success')
+        handler.assert_awaited_once()
+
+    async def test_lark_self_queries_and_bindings_explain_the_upstream_limit(self):
+        hikari_core = importlib.import_module(f"{ROOT.name}.hikari_core")
+        QueryRunner = importlib.import_module(f"{ROOT.name}.yuyuko_llm.query").QueryRunner
+
+        with patch.object(httpx.AsyncClient, 'send', new=AsyncMock(
+            side_effect=AssertionError('Unexpected network request'),
+        )) as network, patch.object(http_client, 'get_client_yuyuko', new=AsyncMock()) as client:
+            for command in ('me', 'recent 7', 'bind asia synthetic-name', 'bind_list', 'change_bind', 'delete_bind'):
+                with self.subTest(command=command):
+                    result = await hikari_core.init_hikari_no_output(
+                        platform='LARK', PlatformId='ou_user', BotId='ou_bot', command_text=command,
+                    )
+                    self.assertEqual(result.Status, 'failed')
+                    self.assertIn('服务器和游戏昵称', str(result.Output.Data))
+            result = await QueryRunner('LARK', 'ou_user', 'ou_bot').run('me', 'account', inject_identity=True)
+            self.assertFalse(result.ok)
+            self.assertIn('服务器和游戏昵称', result.message)
+            client.assert_not_awaited()
+            network.assert_not_awaited()
+
+    async def test_official_bind_resolution_uses_the_binding_platform(self):
+        query = importlib.import_module(f"{ROOT.name}.yuyuko_llm.query")
+        client = SimpleNamespace(get=AsyncMock(return_value=httpx.Response(200, json={
+            "code": 200, "data": [{"accountId": 123, "userName": "Synthetic", "server": "asia", "defaultId": True}],
+        })))
+        with patch.object(query, '_IDENTITY_CACHE', {}), patch.object(
+            http_client, 'get_client_yuyuko', new=AsyncMock(return_value=client),
+        ):
+            identity = await query.resolve_identity('QQ_OFFICIAL', 'synthetic-official-user')
+        self.assertEqual(identity['account_id'], '123')
+        self.assertEqual(client.get.await_args.kwargs['params'], {
+            'platformType': 'QQ_OFFICIAL', 'platformId': 'synthetic-official-user',
+        })
+
     async def test_cache_refresh_keeps_result_without_logging_upstream_payload(self):
         client = SimpleNamespace(post=AsyncMock(side_effect=[
             httpx.Response(200, json={'code': 201, 'data': {'DEV': 'fixture'}}),
@@ -119,7 +209,8 @@ class HttpxCompatibility(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn(private, logs)
 
     async def test_yuyuko_diagnostics_cover_http_failures_without_private_data(self):
-        from hikari_core.core.diagnostics import diagnostic_stage, logger
+        diagnostic_stage = importlib.import_module(f"{ROOT.name}.hikari_core.core.diagnostics").diagnostic_stage
+        logger = importlib.import_module(f"{ROOT.name}.hikari_core.core.diagnostics").logger
 
         broker = SimpleNamespace(publish=Mock())
 
@@ -163,9 +254,9 @@ class HttpxCompatibility(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(entry['plugin_name'], 'astrbot_plugin_wows_stats')
 
     async def test_query_business_failure_is_not_reported_as_completed(self):
-        from hikari_core.core.http_error_handler import handle_yuyuko_errors
-        from hikari_core.core.diagnostics import logger
-        from hikari_core.core.model import Hikari_Model
+        handle_yuyuko_errors = importlib.import_module(f"{ROOT.name}.hikari_core.core.http_error_handler").handle_yuyuko_errors
+        logger = importlib.import_module(f"{ROOT.name}.hikari_core.core.diagnostics").logger
+        Hikari_Model = importlib.import_module(f"{ROOT.name}.hikari_core.core.model").Hikari_Model
 
         @handle_yuyuko_errors()
         async def query(hikari):

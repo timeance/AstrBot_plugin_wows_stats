@@ -101,7 +101,7 @@ def set_hikari_config(  # noqa: PLR0913
         logger.warning(f'user_image_cache_ttl_minutes={user_image_cache_ttl_minutes!r} 不是整数，回退为默认 10080 分钟（7 天）')
         hikari_config.user_image_cache_ttl_minutes = 10080
     # 为空则使用默认路径
-    from hikari_core.core.cache_utils import get_cache_file, initial_cache_file
+    from ..core.cache_utils import get_cache_file, initial_cache_file
 
     try:
         if game_path == '':
@@ -116,7 +116,7 @@ def set_hikari_config(  # noqa: PLR0913
     global _initial_scheduler
     if _initial_scheduler and local_test is not True:
         logger.info('初始化任务....')
-        from hikari_core.features.system import update_ship_cache, update_ship_cache_cron, update_template
+        from ..features.system import update_ship_cache, update_ship_cache_cron, update_template
 
         logger.info('执行初始模板更新...')
         update_template()
@@ -137,7 +137,7 @@ def set_hikari_config(  # noqa: PLR0913
     # SDK 接入端提示：建议引导用户通过私信发送校验串（避免群聊泄露），
     # 接入端需保证机器人收到的私信消息也进入 init_hikari 指令流程，详见 docs/admin-guide.md
     # ============================================================
-    from hikari_core.core.admin import generate_check_admin, load_admin_cache
+    from ..core.admin import generate_check_admin, load_admin_cache
 
     load_admin_cache()
     token = generate_check_admin()

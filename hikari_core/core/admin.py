@@ -19,7 +19,7 @@ from pathlib import Path
 
 from loguru import logger
 
-from hikari_core.core.cache_utils import get_cache_file
+from ..core.cache_utils import get_cache_file
 
 ADMIN_FILE = 'admin.txt'
 CHECK_FILE = 'checkAdmin.txt'

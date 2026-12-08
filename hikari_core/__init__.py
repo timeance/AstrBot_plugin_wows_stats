@@ -61,6 +61,9 @@ from .commands.router import (  # noqa: F401
 logger.info(f'模板目录 as_uri: {template_path.as_uri()}')
 
 
+LARK_IDENTITY_UNAVAILABLE = '飞书暂不支持上游账号绑定，请提供服务器和游戏昵称，例如 wws asia 游戏昵称 recent 7。'
+
+
 async def init_hikari(
         platform: str,
         PlatformId: str,
@@ -100,6 +103,10 @@ async def init_hikari_no_output(
             return hikari
         if hikari.Function in Ignore_List:
             return hikari.error('该功能已被禁用')
+        if platform == 'LARK' and (
+            hikari.Input.Search_Type == 1 or hikari.Input.Platform == 'LARK' or hikari.Input.Server == 'LARK'
+        ):
+            return hikari.failed(LARK_IDENTITY_UNAVAILABLE)
         hikari: Hikari_Model = await hikari.Function(hikari)
         return hikari
     except ValidationError as exc:

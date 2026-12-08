@@ -18,7 +18,8 @@ from typing import Any
 
 from astrbot.api import logger
 
-from hikari_core import Hikari_Model, hikari_config, init_hikari_no_output, output_hikari
+from ..hikari_core import Hikari_Model, hikari_config, init_hikari_no_output, output_hikari
+from ..hikari_core import LARK_IDENTITY_UNAVAILABLE
 
 from .extract import BattleStatsExtractor, normalize_battle_mode
 from .guide import classify_error
@@ -51,7 +52,7 @@ __all__ = [
 # 平台适配器名 -> yuyuko 侧的平台类型取值
 _PLATFORM_TYPE = {
     "QQ": "QQ",
-    "QQ_OFFICIAL": "QQ_CHANNEL",
+    "QQ_OFFICIAL": "QQ_OFFICIAL",
     "QQ_CHANNEL": "QQ_CHANNEL",
 }
 
@@ -72,6 +73,8 @@ async def resolve_identity(platform: str, platform_id: str) -> dict[str, str] | 
     缺了会回 409「请求头不符合标准」）。自己拼 httpx 容易漏，
     直接用 ``get_client_yuyuko`` 与上游保持一致，也复用它的连接池。
     """
+    if platform == 'LARK':
+        return None
     key = (platform, str(platform_id))
     import time
 
@@ -83,8 +86,8 @@ async def resolve_identity(platform: str, platform_id: str) -> dict[str, str] | 
     url = f"{hikari_config.yuyuko_url}/api/user/platform/bind/list"
     params = {"platformType": platform_type, "platformId": str(platform_id)}
     try:
-        from hikari_core.core.http_client import get_client_yuyuko
-        from hikari_core.core.model import Hikari_Model
+        from ..hikari_core.core.http_client import get_client_yuyuko
+        from ..hikari_core.core.model import Hikari_Model
 
         client = await get_client_yuyuko(Hikari_Model().UserInfo)
         resp = await client.get(url, params=params, timeout=20)
@@ -364,6 +367,9 @@ class QueryRunner:
             extract_kwargs: 透传给提取方法的额外参数
         """
         result = QueryResult()
+        if self.platform == 'LARK' and inject_identity:
+            result.message = LARK_IDENTITY_UNAVAILABLE
+            return result
         try:
             identity = None
             if inject_identity:

@@ -14,9 +14,12 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent))
 plugin = importlib.import_module(f"{ROOT.name}.main")
-from hikari_core.Html_Render import BrowserRenderError, html_to_pic, render_scope
-from hikari_core.core import js_render, user_image_cache
-from hikari_core import Hikari_Model
+BrowserRenderError = importlib.import_module(f"{ROOT.name}.hikari_core.Html_Render").BrowserRenderError
+html_to_pic = importlib.import_module(f"{ROOT.name}.hikari_core.Html_Render").html_to_pic
+render_scope = importlib.import_module(f"{ROOT.name}.hikari_core.Html_Render").render_scope
+js_render = importlib.import_module(f"{ROOT.name}.hikari_core.core.js_render")
+user_image_cache = importlib.import_module(f"{ROOT.name}.hikari_core.core.user_image_cache")
+Hikari_Model = importlib.import_module(f"{ROOT.name}.hikari_core").Hikari_Model
 
 sender_module = importlib.import_module(f"{ROOT.name}.yuyuko_bot.sender")
 executor_module = importlib.import_module(f"{ROOT.name}.yuyuko_llm.executor")
@@ -109,7 +112,7 @@ class PortableResources(unittest.TestCase):
             image = root / "ship.png"
             Image.new("RGB", (2, 2), "blue").save(image)
             data = {"shipInfo": {"imgSmall": image.as_uri()}}
-            with patch("hikari_core.core.cache_utils.get_cache_file", return_value=root):
+            with patch(f"{ROOT.name}.hikari_core.core.cache_utils.get_cache_file", return_value=root):
                 payload = js_render.build_payload("wws-info-v6.html", data)
                 shell = js_render.render_shell("help-zh.html", {})
             self.assertTrue(payload["data"]["shipInfo"]["imgSmall"].startswith("data:image/png;base64,"))
@@ -140,7 +143,7 @@ class SendingDiagnostics(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_send_failure_reaches_tool_fallback_after_successful_save(self):
-        from hikari_core.core.diagnostics import logger
+        logger = importlib.import_module(f"{ROOT.name}.hikari_core.core.diagnostics").logger
 
         event = self.event()
         event.send.side_effect = OSError('private-send-error')
@@ -171,7 +174,7 @@ class SendingDiagnostics(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('图片已经发给用户', text)
 
     async def test_save_failure_does_not_attempt_platform_send(self):
-        from hikari_core.core.diagnostics import logger
+        logger = importlib.import_module(f"{ROOT.name}.hikari_core.core.diagnostics").logger
 
         event = self.event()
         with patch.object(sender_module, 'render_output_path', side_effect=OSError('private-path')), patch.object(
@@ -186,7 +189,7 @@ class SendingDiagnostics(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('private-path', logs)
 
     async def test_cancel_pending_records_platform_cancellation(self):
-        from hikari_core.core.diagnostics import logger
+        logger = importlib.import_module(f"{ROOT.name}.hikari_core.core.diagnostics").logger
 
         event = self.event()
         started = asyncio.Event()
@@ -247,7 +250,7 @@ class SendingDiagnostics(unittest.IsolatedAsyncioTestCase):
 
 class ImageCacheDiagnostics(unittest.IsolatedAsyncioTestCase):
     async def test_download_errors_are_summarized_per_report(self):
-        from hikari_core.core.diagnostics import logger
+        logger = importlib.import_module(f"{ROOT.name}.hikari_core.core.diagnostics").logger
 
         def unavailable(request):
             return httpx.Response(503, text='private-response')

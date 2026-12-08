@@ -17,8 +17,8 @@ import aiofiles
 from astrbot.api import logger
 from astrbot.core.message.message_event_result import MessageChain
 
-from hikari_core import Hikari_Model, hikari_config
-from hikari_core.core.diagnostics import diagnostic_stage
+from ..hikari_core import Hikari_Model, hikari_config
+from ..hikari_core.core.diagnostics import diagnostic_stage
 
 from .runtime import get_temp_dir
 
